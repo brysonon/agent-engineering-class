@@ -33,7 +33,10 @@ From `CS 301R/final project` in PowerShell:
 ..\.venv\Scripts\python.exe evaluate.py
 ..\.venv\Scripts\python.exe evaluate.py --gold-source conference --show-misses 8
 ..\.venv\Scripts\python.exe evaluate.py --json
+..\.venv\Scripts\python.exe -m streamlit run app.py
 ```
+
+The Streamlit app provides the first interactive version of the project. A small language model first turns each conversational request into a focused retrieval query, using recent session context for follow-ups. The interpreter disables reasoning for this simple rewrite task and retries without conversation context if a response is incomplete; if both attempts fail, search continues with the original request. The app then runs hybrid semantic-and-keyword retrieval and displays the interpreted query, source checkboxes, adjustable per-source result counts, separate result sections, and clickable source links. Result counts default to five scriptures, two General Conference passages, and two BYU devotional passages. The existing local indexes are loaded once and cached while the app is running.
 
 The OpenAI key is read from the course root `.env` as `OPENAI_API_KEY`. Building the conference and BYU indexes makes embedding API calls; each search embeds only the query. The existing scripture index was built with the same model. By default, results rank together across sources. Use `--per-source` to see the strongest matches from each collection, or `--json` for structured results.
 
