@@ -1,10 +1,10 @@
 # Semantic Search Across Church and BYU Texts
 
-This project evaluates semantic retrieval for personal gospel study across three source types: the standard works, the general conference archive from 1971 through October 2026, and selected BYU speeches. It is intentionally a search system rather than a free-form answer generator. The goal is to return relevant passages, similarity scores, and source links so the user can inspect the evidence directly.
+This project evaluates semantic retrieval for personal gospel study across three source types: the standard works, the general conference archive from 1971 through October 2026, and the published BYU devotional archive. It is intentionally a search system rather than a free-form answer generator. The goal is to return relevant passages, similarity scores, and source links so the user can inspect the evidence directly.
 
 ## Highlights
 
-- Searches **41,995 scripture verses**, **4,305 general conference talks**, and selected **BYU speeches**
+- Searches **41,995 scripture verses**, **4,305 general conference talks**, and **1,624 BYU devotionals**
 - Uses one embedding model and a shared indexing pipeline across all corpora
 - Compares **vector**, **keyword**, and **hybrid** retrieval on a labeled question set
 - Returns source-aware results with canonical links back to the original text
@@ -13,7 +13,7 @@ This project evaluates semantic retrieval for personal gospel study across three
 
 - **Scriptures:** 41,995 verses from all five standard works. The project reuses the `hw2d/cache-verse` embeddings and text already created for class, so these verses do not need to be embedded again.
 - **General conference:** 112 conferences from **April 1971 through October 2026**, downloaded into `conference_talks/` and listed in `conferences.json`. The importer validates talk order against the official conference pages, keeps one-line summaries when available, and now handles edge cases like video-only pages and duplicate talk titles across years.
-- **BYU Speeches:** four published transcripts listed in `speeches.txt`. Add more BYU Speeches URLs to that file and rebuild. Speeches without published text are skipped.
+- **BYU Speeches:** 1,624 published devotional transcripts discovered from 2,055 pages in the complete BYU Speeches devotional archive on November 30, 2026. The remaining 431 pages had no published transcript. `import_byu.py` snapshots discovered URLs in `byu_devotional_urls.json`, caches available transcripts in `byu_speeches/`, records unavailable pages in `byu_devotionals.json`, and supports resumable reruns.
 
 Talks and speeches are split into overlapping passages of about 180 words. All three sources use OpenAI `text-embedding-3-small`, and search compares normalized vectors with cosine similarity. The generated indexes stay in `data/`, which Git ignores.
 
@@ -24,6 +24,7 @@ From `CS 301R/final project` in PowerShell:
 ```powershell
 ..\.venv\Scripts\python.exe -m pip install -r requirements.txt
 ..\.venv\Scripts\python.exe import_conferences.py --skip-existing
+..\.venv\Scripts\python.exe import_byu.py
 ..\.venv\Scripts\python.exe build_index.py
 ..\.venv\Scripts\python.exe search.py "God knew me before I was born"
 ..\.venv\Scripts\python.exe search.py "God knew me before I was born" --per-source --limit 2
@@ -56,6 +57,6 @@ Useful options:
 - `--show-misses 10` to print hard failures for manual review
 - `--question-limit 5` for a quick smoke test while iterating
 
-To add speeches, put one `https://speeches.byu.edu/talks/.../` URL per line in `speeches.txt` and run `build_index.py --source byu`. To refresh conference data, run `import_conferences.py --skip-existing` for the full archive or pass `--start-year` and `--end-year` for a smaller range, then run `build_index.py --source conference`. Folder paths in `conferences.json` are relative to that file.
+To refresh BYU devotionals, run `import_byu.py`; cached transcripts and the URL snapshot are reused automatically. Use `--refresh-discovery` to check for newly listed devotionals and `--refresh` to force transcript downloads. Then run `build_index.py --source byu`. To refresh conference data, run `import_conferences.py --skip-existing` for the full archive or pass `--start-year` and `--end-year` for a smaller range, then run `build_index.py --source conference`. Folder paths in both manifests are relative to the manifest file.
 
-The BYU list stays small enough to verify by hand. The project keeps the scope at retrieval so results remain inspectable and grounded in the linked source text.
+The project keeps the scope at retrieval so results remain inspectable and grounded in the linked source text.

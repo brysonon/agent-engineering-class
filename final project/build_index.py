@@ -5,10 +5,8 @@ import html
 import json
 import unicodedata
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
 
 import numpy as np
-import requests
 from bs4 import BeautifulSoup
 from openai import OpenAI
 
@@ -17,8 +15,7 @@ from settings import DATA_DIR, MODEL, PROJECT_DIR
 
 
 CONFERENCES = PROJECT_DIR / "conferences.json"
-SPEECH_URLS = PROJECT_DIR / "speeches.txt"
-USER_AGENT = "CS301R-semantic-search/1.0 (personal course project)"
+BYU_MANIFEST = PROJECT_DIR / "byu_devotionals.json"
 WINDOW_WORDS = 180
 OVERLAP_WORDS = 30
 BATCH_SIZE = 100
@@ -44,12 +41,6 @@ def chunks(text: str) -> list[str]:
         if start + WINDOW_WORDS >= len(words):
             break
     return result
-
-
-def fetch_page(url: str) -> BeautifulSoup:
-    response = requests.get(url, headers={"User-Agent": USER_AGENT}, timeout=30)
-    response.raise_for_status()
-    return BeautifulSoup(response.content, "html.parser")
 
 
 def conference_links(conference_url: str) -> list[tuple[str, str, str]]:
@@ -109,67 +100,31 @@ def all_conference_records(config_path: Path) -> tuple[list[dict], int]:
     return records, documents
 
 
-def read_speech_urls(path: Path) -> list[str]:
-    urls = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        url = line.strip()
-        if not url or url.startswith("#"):
-            continue
-        parsed = urlparse(url)
-        if parsed.scheme != "https" or parsed.netloc != "speeches.byu.edu" or not parsed.path.startswith("/talks/"):
-            raise ValueError(f"Not a BYU Speeches transcript URL: {url}")
-        canonical = f"https://speeches.byu.edu{parsed.path.rstrip('/')}/"
-        if canonical not in urls:
-            urls.append(canonical)
-    return urls
-
-
-def speech_record(url: str) -> dict | None:
-    page = fetch_page(url)
-    body = page.select_one(".individual-speech__content")
-    if body is None:
-        return None
-    parts = [node.get_text(" ", strip=True) for node in body.find_all(["h2", "h3", "p"])]
-    text = "\n".join(part for part in parts if part)
-    if len(text.split()) < 100:
-        return None
-    title_node = page.select_one("h1.individual-speech__title")
-    speaker_node = page.select_one(".individual-speech__speakers")
-    date_node = page.select_one(".individual-speech__date")
-    if not title_node or not speaker_node:
-        raise ValueError(f"Missing title or speaker on {url}")
-    return {
-        "title": title_node.get_text(" ", strip=True),
-        "speaker": speaker_node.get_text(" ", strip=True),
-        "date": date_node.get_text(" ", strip=True) if date_node else "",
-        "url": url,
-        "text": text,
-    }
-
-
-def byu_records(url_file: Path) -> tuple[list[dict], int]:
+def byu_records(manifest_path: Path) -> tuple[list[dict], int]:
+    if not manifest_path.exists():
+        raise FileNotFoundError(f"Missing {manifest_path}; run import_byu.py first")
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    entries = manifest.get("entries", [])
+    if not entries:
+        raise ValueError("BYU devotional manifest contains no published transcripts")
     records = []
-    found = 0
-    for url in read_speech_urls(url_file):
-        speech = speech_record(url)
-        if speech is None:
-            print(f"Skipping speech without a published transcript: {url}")
-            continue
-        found += 1
-        for index, text in enumerate(chunks(speech["text"])):
+    for entry in entries:
+        path = (manifest_path.parent / entry["file"]).resolve()
+        speech = json.loads(path.read_text(encoding="utf-8"))
+        if speech["url"] != entry["url"]:
+            raise ValueError(f"BYU transcript URL mismatch in {path}")
+        for index, text in enumerate(chunks("\n".join(speech["paragraphs"]))):
             records.append({
                 "source": "byu",
-                "document_id": url,
+                "document_id": speech["url"],
                 "title": speech["title"],
                 "speaker": speech["speaker"],
                 "date": speech["date"],
-                "url": url,
+                "url": speech["url"],
                 "chunk": index + 1,
                 "text": text,
             })
-    if not records:
-        raise ValueError("No BYU transcripts were found")
-    return records, found
+    return records, len(entries)
 
 
 def embed_records(records: list[dict]) -> np.ndarray:
@@ -218,13 +173,13 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source", choices=["all", "conference", "byu"], default="all")
     parser.add_argument("--conferences", type=Path, default=CONFERENCES)
-    parser.add_argument("--speech-urls", type=Path, default=SPEECH_URLS)
+    parser.add_argument("--byu-manifest", type=Path, default=BYU_MANIFEST)
     args = parser.parse_args()
     for source in (["conference", "byu"] if args.source == "all" else [args.source]):
         if source == "conference":
             records, documents = all_conference_records(args.conferences)
         else:
-            records, documents = byu_records(args.speech_urls)
+            records, documents = byu_records(args.byu_manifest)
         print(f"Found {documents} {source} documents and {len(records)} chunks")
         save_index(source, records, embed_records(records))
 
