@@ -236,15 +236,16 @@ def hybrid_search_by_source(
     indexes: dict,
     lexical_index: dict,
     selected_sources: tuple[str, ...],
-    limit: int = 5,
+    limit: int | dict[str, int] = 5,
 ) -> dict[str, list[dict]]:
     query_vector = embed_query(query)
-    ranking_limit = max(50, limit * 10)
     results = {}
     for source in selected_sources:
+        source_limit = limit[source] if isinstance(limit, dict) else limit
+        ranking_limit = max(50, source_limit * 10)
         vector_ranked = vector_hits(query_vector, indexes, source, ranking_limit)
         keyword_ranked = keyword_hits(query, lexical_index, source, ranking_limit)
-        hits = hybrid_hits(vector_ranked, keyword_ranked, limit)
+        hits = hybrid_hits(vector_ranked, keyword_ranked, source_limit)
         for hit in hits:
             hit["note"] = match_note(query, hit)
             hit.pop("document_id", None)

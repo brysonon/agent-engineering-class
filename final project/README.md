@@ -34,12 +34,13 @@ From `CS 301R/final project` in PowerShell:
 ..\.venv\Scripts\python.exe evaluate.py
 ..\.venv\Scripts\python.exe evaluate.py --gold-source conference --show-misses 8
 ..\.venv\Scripts\python.exe evaluate.py --json
+..\.venv\Scripts\python.exe evaluate_jev.py --question-limit 3
 ..\.venv\Scripts\python.exe -m streamlit run app.py
 ```
 
-The Streamlit app provides the first interactive version of the project. A small language model first turns each conversational request into a focused retrieval query, using recent session context for follow-ups. The interpreter disables reasoning for this simple rewrite task and retries without conversation context if a response is incomplete; if both attempts fail, search continues with the original request. The app then runs hybrid semantic-and-keyword retrieval and displays the interpreted query, source checkboxes, adjustable per-source result counts, separate result sections, and clickable source links. Result counts default to five scriptures, two General Conference passages, and two BYU devotional passages. The existing local indexes are loaded once and cached while the app is running.
+The Streamlit app provides the first interactive version of the project. A small language model first turns each conversational request into a focused retrieval query, using recent session context for follow-ups. The interpreter disables reasoning for this simple rewrite task and retries without conversation context if a response is incomplete; if both attempts fail, search continues with the original request. The app then runs hybrid semantic-and-keyword retrieval. By default, it retrieves a larger candidate pool and asks Jev to classify each passage as directly relevant, supporting, or irrelevant. Jev removes irrelevant matches and reranks useful passages within each selected source; if the service is unavailable, the app falls back to the normal hybrid ranking. The sidebar can turn this check off. The app displays the interpreted query, source checkboxes, adjustable per-source result counts, separate result sections, clickable source links, Jev judgments, and per-request performance metrics. Result counts default to five scriptures, two General Conference passages, and two BYU devotional passages. The existing local indexes are loaded once and cached while the app is running.
 
-The OpenAI key is read from the course root `.env` as `OPENAI_API_KEY`. Building the conference and BYU indexes makes embedding API calls; each search embeds only the query. The existing scripture index was built with the same model. By default, results rank together across sources. Use `--per-source` to see the strongest matches from each collection, or `--json` for structured results.
+The OpenAI key is read from the course root `.env` as `OPENAI_API_KEY`, and live relevance checking reads `TYPESAFE_API_KEY` from the same file. Building the conference and BYU indexes makes embedding API calls; each search embeds only the query. The existing scripture index was built with the same model. By default, results rank together across sources. Use `--per-source` to see the strongest matches from each collection, or `--json` for structured results.
 
 ## Evaluation
 
@@ -49,6 +50,8 @@ The OpenAI key is read from the course root `.env` as `OPENAI_API_KEY`. Building
 - `vector-per-source`: semantic search restricted to the gold source
 - `keyword`: a BM25-style lexical baseline over the same indexed passages
 - `hybrid`: a simple reciprocal-rank fusion of vector and keyword results
+
+`evaluate_jev.py` runs realistic study prompts through the same retrieval and Jev classification logic used by the live app. It reports useful-result rate, top-result usefulness, a mean 0–2 relevance score, confidence probabilities, and Jev latency. Results are written to `data/jev_relevance_results.json`.
 
 Useful options:
 

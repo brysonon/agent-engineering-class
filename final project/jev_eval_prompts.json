@@ -1,0 +1,64 @@
+{
+  "prompts": [
+    {
+      "id": "topic-premortality",
+      "question": "What do Church sources teach about premortality and our life before birth?",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "topic-christlike-love",
+      "question": "Find sources about Christlike love, charity, and loving other people.",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "similar-3-nephi-27",
+      "question": "Find scriptures and teachings similar to 3 Nephi 27:14 about Christ being lifted up and drawing people to Him.",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "freeform-divine-identity",
+      "question": "I have been thinking about whether God knew me personally before this life and what that means for my identity.",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "topic-grace-change",
+      "question": "How does the grace of Jesus Christ help people change rather than merely forgive them?",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "topic-revelation",
+      "question": "How can I recognize personal revelation and distinguish it from my own emotions?",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "topic-grief-resurrection",
+      "question": "Find sources that could help someone grieving a death understand resurrection and hope in Christ.",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "topic-temple-covenants",
+      "question": "What blessings and responsibilities come from making and keeping temple covenants?",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "topic-anxiety-peace",
+      "question": "Find teachings about trusting God and finding peace during anxiety and uncertainty.",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "topic-repentance-shame",
+      "question": "How can repentance bring hope when someone feels ashamed of serious mistakes?",
+      "sources": ["scripture", "conference", "byu"]
+    },
+    {
+      "id": "exact-holland-confidence",
+      "question": "Find Jeffrey R. Holland's BYU devotional about not casting away your confidence.",
+      "sources": ["byu"]
+    },
+    {
+      "id": "topic-fasting",
+      "question": "How can fasting become meaningful worship instead of simply going without food?",
+      "sources": ["scripture", "conference", "byu"]
+    }
+  ]
+}
