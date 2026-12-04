@@ -238,14 +238,43 @@ def hybrid_search_by_source(
     selected_sources: tuple[str, ...],
     limit: int | dict[str, int] = 5,
 ) -> dict[str, list[dict]]:
-    query_vector = embed_query(query)
+    return search_by_source(query, indexes, lexical_index, selected_sources, limit, "hybrid")
+
+
+def search_by_source(
+    query: str,
+    indexes: dict,
+    lexical_index: dict | None,
+    selected_sources: tuple[str, ...],
+    limit: int | dict[str, int] = 5,
+    mode: str = "hybrid",
+) -> dict[str, list[dict]]:
+    if mode not in {"hybrid", "keyword", "semantic"}:
+        raise ValueError(f"Unknown search mode: {mode}")
+    if mode in {"hybrid", "keyword"} and lexical_index is None:
+        raise ValueError(f"{mode.title()} search requires the keyword index")
+
+    query_vector = embed_query(query) if mode in {"hybrid", "semantic"} else None
     results = {}
     for source in selected_sources:
         source_limit = limit[source] if isinstance(limit, dict) else limit
         ranking_limit = max(50, source_limit * 10)
-        vector_ranked = vector_hits(query_vector, indexes, source, ranking_limit)
-        keyword_ranked = keyword_hits(query, lexical_index, source, ranking_limit)
-        hits = hybrid_hits(vector_ranked, keyword_ranked, source_limit)
+        vector_ranked = (
+            vector_hits(query_vector, indexes, source, ranking_limit)
+            if query_vector is not None
+            else []
+        )
+        keyword_ranked = (
+            keyword_hits(query, lexical_index, source, ranking_limit)
+            if lexical_index is not None and mode in {"hybrid", "keyword"}
+            else []
+        )
+        if mode == "semantic":
+            hits = vector_ranked[:source_limit]
+        elif mode == "keyword":
+            hits = keyword_ranked[:source_limit]
+        else:
+            hits = hybrid_hits(vector_ranked, keyword_ranked, source_limit)
         for hit in hits:
             hit["note"] = match_note(query, hit)
             hit.pop("document_id", None)

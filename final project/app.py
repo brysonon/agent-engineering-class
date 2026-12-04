@@ -6,7 +6,7 @@ import streamlit as st
 
 from jev_relevance import rerank_results
 from query_interpreter import interpret_query
-from search import SOURCE_LABELS, SOURCES, build_lexical_index, hybrid_search_by_source, load_indexes
+from search import SOURCE_LABELS, SOURCES, build_lexical_index, load_indexes, search_by_source
 
 
 DEFAULT_RESULT_LIMITS = {
@@ -17,14 +17,26 @@ DEFAULT_RESULT_LIMITS = {
 JEV_CANDIDATE_MULTIPLIER = 2
 JEV_MINIMUM_CANDIDATES = 5
 JEV_MAXIMUM_CANDIDATES = 12
+SEARCH_MODE_LABELS = {
+    "hybrid": "Hybrid",
+    "keyword": "Keyword",
+    "semantic": "Semantic",
+}
 
 
 @st.cache_resource(show_spinner="Loading the study library...")
-def study_library() -> tuple[dict, dict, float]:
+def study_indexes() -> tuple[dict, float]:
     started = perf_counter()
     indexes = load_indexes()
+    return indexes, perf_counter() - started
+
+
+@st.cache_resource(show_spinner="Preparing keyword search...")
+def study_keyword_index() -> tuple[dict, float]:
+    indexes, _ = study_indexes()
+    started = perf_counter()
     lexical_index = build_lexical_index(indexes)
-    return indexes, lexical_index, perf_counter() - started
+    return lexical_index, perf_counter() - started
 
 
 def render_results(results: dict[str, list[dict]], selected_sources: tuple[str, ...]) -> None:
@@ -53,7 +65,10 @@ def render_performance(metrics: dict) -> None:
     with st.expander("Performance"):
         columns = st.columns(5)
         columns[0].metric("First library load", f"{metrics['library_load']:.2f} s")
-        columns[1].metric("Query interpreter", f"{metrics['interpretation']:.2f} s")
+        interpretation_text = (
+            f"{metrics['interpretation']:.2f} s" if metrics.get("interpretation") is not None else "Off"
+        )
+        columns[1].metric("Query interpreter", interpretation_text)
         columns[2].metric("Search", f"{metrics['search']:.2f} s")
         jev_text = f"{metrics['jev']:.2f} s" if metrics.get("jev") is not None else "Off"
         columns[3].metric("JEV relevance", jev_text)
@@ -88,6 +103,20 @@ with st.sidebar:
             selected.append(source)
     selected_sources = tuple(selected)
     st.caption("Choose 1–10 results for each selected collection.")
+    st.header("Search method")
+    search_mode = st.radio(
+        "Search method",
+        options=tuple(SEARCH_MODE_LABELS),
+        format_func=SEARCH_MODE_LABELS.get,
+        horizontal=True,
+        label_visibility="collapsed",
+        help="Hybrid combines keyword and semantic rankings. Keyword uses exact terms. Semantic searches by meaning.",
+    )
+    interpret_requests = st.toggle(
+        "Interpret conversational requests",
+        value=True,
+        help="Turn this off when your input is already a focused keyword or phrase query.",
+    )
     use_jev = st.toggle(
         "Use JEV relevance checking",
         value=True,
@@ -102,7 +131,8 @@ for turn in st.session_state.history:
     with st.chat_message("user"):
         st.write(turn["prompt"])
     with st.chat_message("assistant"):
-        st.caption(f"Searched for: {turn['search_query']}")
+        mode_label = SEARCH_MODE_LABELS.get(turn.get("search_mode", "hybrid"), "Hybrid")
+        st.caption(f"{mode_label} search for: {turn['search_query']}")
         render_results(turn["results"], turn["selected_sources"])
         if turn.get("metrics"):
             render_performance(turn["metrics"])
@@ -117,13 +147,22 @@ if prompt:
     with st.chat_message("assistant"):
         try:
             request_started = perf_counter()
-            interpretation_started = perf_counter()
-            with st.spinner("Understanding your study question..."):
-                search_query = interpret_query(prompt, st.session_state.history)
-            interpretation_seconds = perf_counter() - interpretation_started
+            interpretation_seconds = None
+            if interpret_requests:
+                interpretation_started = perf_counter()
+                with st.spinner("Understanding your study question..."):
+                    search_query = interpret_query(prompt, st.session_state.history)
+                interpretation_seconds = perf_counter() - interpretation_started
+            else:
+                search_query = prompt
             st.caption(f"Searching for: {search_query}")
             with st.spinner("Searching the library..."):
-                indexes, lexical_index, library_load_seconds = study_library()
+                indexes, vector_load_seconds = study_indexes()
+                lexical_index = None
+                keyword_load_seconds = 0.0
+                if search_mode in {"hybrid", "keyword"}:
+                    lexical_index, keyword_load_seconds = study_keyword_index()
+                library_load_seconds = vector_load_seconds + keyword_load_seconds
                 candidate_limits = {
                     source: min(
                         JEV_MAXIMUM_CANDIDATES,
@@ -137,12 +176,13 @@ if prompt:
                     for source in selected_sources
                 }
                 search_started = perf_counter()
-                results = hybrid_search_by_source(
+                results = search_by_source(
                     search_query,
                     indexes,
                     lexical_index,
                     selected_sources,
                     candidate_limits,
+                    search_mode,
                 )
                 search_seconds = perf_counter() - search_started
             jev_seconds = None
@@ -184,6 +224,8 @@ if prompt:
         {
             "prompt": prompt,
             "search_query": search_query,
+            "search_mode": search_mode,
+            "interpreter_enabled": interpret_requests,
             "selected_sources": selected_sources,
             "results": results,
             "metrics": metrics,
